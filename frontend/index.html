@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChainGuardian — Supply Chain Disruption Resolver</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="logo">
+        <div class="logo-icon">
+          <i data-lucide="link" style="width:20px;height:20px;"></i>
+        </div>
+        <div class="logo-text">
+          <span>CHAIN</span><span>GUARDIAN</span>
+        </div>
+      </div>
+      <div class="header-center">
+        <span class="live-clock" id="liveClock">00:00:00</span>
+      </div>
+      <div class="header-right">
+        <div class="connection-status">
+          <span class="connection-dot" id="connectionDot"></span>
+          <span id="connectionLabel">DISCONNECTED</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="sidebar">
+        <nav class="sidebar-nav">
+          <div class="nav-item active" data-page="dashboard">
+            <i data-lucide="layout-dashboard" class="nav-icon"></i>
+            <span class="nav-label">Dashboard</span>
+          </div>
+          <div class="nav-item" data-page="incidents">
+            <i data-lucide="alert-triangle" class="nav-icon"></i>
+            <span class="nav-label">Incidents</span>
+          </div>
+          <div class="nav-item" data-page="ingest">
+            <i data-lucide="plus-circle" class="nav-icon"></i>
+            <span class="nav-label">Ingest</span>
+          </div>
+          <div class="nav-item" data-page="inventory">
+            <i data-lucide="package" class="nav-icon"></i>
+            <span class="nav-label">Inventory</span>
+          </div>
+        </nav>
+
+        <div class="live-feed">
+          <div class="live-feed-title">Live Feed</div>
+          <div id="liveFeedEvents"></div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <!-- Dashboard Page -->
+        <div class="page active" id="dashboard">
+          <div class="page-header">
+            <h1 class="page-title">Operations Dashboard</h1>
+            <p class="page-subtitle">Real-time supply chain monitoring and incident management</p>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Total Incidents</div>
+              <div class="kpi-value" id="kpiTotalIncidents">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Resolved Today</div>
+              <div class="kpi-value success" id="kpiResolvedToday">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Critical Active</div>
+              <div class="kpi-value critical" id="kpiCriticalActive">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Avg Resolution</div>
+              <div class="kpi-value" id="kpiAvgResolution">0<span style="font-size:14px;color:var(--text-secondary)">min</span></div>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <span class="panel-title">Active Incidents</span>
+              </div>
+              <div class="panel-content">
+                <div class="incident-list" id="activeIncidentsList">
+                  <div class="empty-state">
+                    <div class="empty-state-icon">📭</div>
+                    <p>No active incidents</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <span class="panel-title">Inventory Risk Monitor</span>
+              </div>
+              <div class="panel-content">
+                <table class="inventory-table">
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Product</th>
+                      <th>Stock</th>
+                      <th>Days Left</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="inventoryRiskTable"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Incidents List Page -->
+        <div class="page" id="incidents">
+          <div class="page-header">
+            <h1 class="page-title">All Incidents</h1>
+            <p class="page-subtitle">Complete incident history and management</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <span class="panel-title">Incidents</span>
+              <button class="btn btn-primary" onclick="navigateTo('ingest')">
+                <i data-lucide="plus" style="width:16px;height:16px;margin-right:8px;display:inline-block;vertical-align:middle;"></i>
+                New Incident
+              </button>
+            </div>
+            <div class="panel-content">
+              <div class="incident-list" id="allIncidentsList">
+                <div class="empty-state">
+                  <div class="empty-state-icon">📭</div>
+                  <p>No incidents recorded</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Incident Detail Page -->
+        <div class="page" id="incidentDetail">
+          <div class="back-btn" onclick="navigateTo('incidents')">
+            <i data-lucide="arrow-left" style="width:16px;height:16px;"></i>
+            <span>Back to Incidents</span>
+          </div>
+
+          <div class="incident-detail-page">
+            <div class="reasoning-panel">
+              <div class="reasoning-header">
+                <span class="panel-title">GLM Reasoning Stream</span>
+                <button class="btn btn-secondary" id="copyLogBtn" onclick="copyLog()">
+                  <i data-lucide="copy" style="width:14px;height:14px;margin-right:4px;display:inline-block;vertical-align:middle;"></i>
+                  Copy
+                </button>
+              </div>
+              <div class="reasoning-content" id="reasoningStream">
+                <div class="loading">
+                  <div class="spinner"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="detail-panel">
+              <div class="detail-card">
+                <div class="detail-card-header">Incident Details</div>
+                <div class="detail-meta">
+                  <div class="detail-meta-item">
+                    <span class="detail-meta-label">ID</span>
+                    <span class="detail-meta-value" id="detailId">—</span>
+                  </div>
+                  <div class="detail-meta-item">
+                    <span class="detail-meta-label">Source</span>
+                    <span class="detail-meta-value" id="detailSource">—</span>
+                  </div>
+                  <div class="detail-meta-item">
+                    <span class="detail-meta-label">Sender</span>
+                    <span class="detail-meta-value" id="detailSender">—</span>
+                  </div>
+                  <div class="detail-meta-item">
+                    <span class="detail-meta-label">Created</span>
+                    <span class="detail-meta-value" id="detailCreated">—</span>
+                  </div>
+                </div>
+                <div style="margin-top:16px;">
+                  <span class="detail-meta-label">Severity</span>
+                  <div id="detailSeverity" style="margin-top:4px;"></div>
+                </div>
+              </div>
+
+              <div class="detail-card">
+                <div class="detail-card-header">Original Input</div>
+                <div class="raw-input" id="detailRawInput"></div>
+              </div>
+
+              <div class="detail-card">
+                <div class="detail-card-header">Identified Issues</div>
+                <div class="issue-list" id="detailIssues">
+                  <div class="empty-state">
+                    <p>No issues identified yet</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="human-input-banner" id="humanInputBanner" style="display:none;">
+                <div class="human-input-title">
+                  <i data-lucide="alert-triangle" style="width:18px;height:18px;"></i>
+                  HUMAN INPUT REQUIRED
+                </div>
+                <p class="human-input-question" id="humanInputQuestion"></p>
+                <div class="human-input-form">
+                  <input type="text" class="human-input-field" id="humanResponseInput" placeholder="Enter your response...">
+                  <button class="btn btn-primary" onclick="submitHumanResponse()">Submit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ingest Page -->
+        <div class="page" id="ingest">
+          <div class="page-header">
+            <h1 class="page-title">Ingest Disruption</h1>
+            <p class="page-subtitle">Submit new supply chain disruption for AI analysis</p>
+          </div>
+
+          <div class="ingest-tabs">
+            <div class="ingest-tab active" data-tab="paste">Paste Message</div>
+            <div class="ingest-tab" data-tab="upload">Upload Document</div>
+            <div class="ingest-tab" data-tab="scenarios">Demo Scenarios</div>
+          </div>
+
+          <div class="ingest-form" id="ingestFormPaste">
+            <div class="form-group">
+              <label class="form-label">Source</label>
+              <select class="form-select" id="ingestSource">
+                <option value="email">Email</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="manual">Manual Entry</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Sender Name</label>
+                <input type="text" class="form-input" id="ingestSender" placeholder="e.g., Ahmad, Freight Ops">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Message Content</label>
+              <textarea class="form-textarea" id="ingestContent" placeholder="Paste email, WhatsApp message, or any unstructured communication here..."></textarea>
+            </div>
+            <button class="btn btn-primary btn-analyze" onclick="submitIngest()">
+              <i data-lucide="zap" style="width:18px;height:18px;margin-right:8px;display:inline-block;vertical-align:middle;"></i>
+              Analyze & Resolve
+            </button>
+          </div>
+
+          <div class="ingest-form" id="ingestFormUpload" style="display:none;">
+            <div class="drop-zone" id="dropZone">
+              <div class="drop-zone-icon">📄</div>
+              <p class="drop-zone-text">Drag and drop files here, or click to browse</p>
+              <p class="drop-zone-hint">Supports PDF, DOCX, TXT</p>
+              <input type="file" id="fileInput" accept=".pdf,.docx,.txt" style="display:none;">
+            </div>
+            <div id="filePreview" style="display:none;margin-top:16px;">
+              <p id="fileName" style="margin-bottom:8px;font-family:'IBM Plex Mono',monospace;"></p>
+            </div>
+            <button class="btn btn-primary btn-analyze" onclick="submitUpload()" style="display:none;" id="uploadBtn">
+              <i data-lucide="upload" style="width:18px;height:18px;margin-right:8px;display:inline-block;vertical-align:middle;"></i>
+              Parse & Analyze
+            </button>
+          </div>
+
+          <div class="ingest-form" id="ingestFormScenarios" style="display:none;">
+            <div class="scenario-cards">
+              <div class="scenario-card" onclick="launchScenario(1)">
+                <div class="scenario-title">Container X772 — Customs Hold + Water Damage</div>
+                <div class="scenario-description">Customs hold at Port Klang due to missing FDA certificate, plus water damage reported on 2 pallets. This is the primary demo scenario.</div>
+                <div class="scenario-meta">
+                  <span class="severity-badge critical">CRITICAL</span>
+                  <span style="color:var(--text-secondary);font-size:12px;">~7 resolution steps</span>
+                </div>
+              </div>
+              <div class="scenario-card" onclick="launchScenario(2)">
+                <div class="scenario-title">Emergency Stockout — N95 Critical Level</div>
+                <div class="scenario-description">Inventory check reveals N95 respirators at critical stock level with only 1 day remaining. Immediate restock required.</div>
+                <div class="scenario-meta">
+                  <span class="severity-badge critical">CRITICAL</span>
+                  <span style="color:var(--text-secondary);font-size:12px;">~4 resolution steps</span>
+                </div>
+              </div>
+              <div class="scenario-card" onclick="launchScenario(3)">
+                <div class="scenario-title">Multi-Port Cascade Failure</div>
+                <div class="scenario-description">Multiple ports experiencing delays simultaneously due to severe weather, affecting multiple containers.</div>
+                <div class="scenario-meta">
+                  <span class="severity-badge high">HIGH</span>
+                  <span style="color:var(--text-secondary);font-size:12px;">~5 resolution steps</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory Page -->
+        <div class="page" id="inventory">
+          <div class="page-header">
+            <h1 class="page-title">Inventory Monitor</h1>
+            <p class="page-subtitle">Real-time inventory levels and risk assessment</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <span class="panel-title">Inventory Items</span>
+            </div>
+            <div class="panel-content">
+              <table class="inventory-table">
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Product Name</th>
+                    <th>Current Stock</th>
+                    <th>Unit</th>
+                    <th>Days Remaining</th>
+                    <th>Reorder Point</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="fullInventoryTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loading/Ingest Processing Page -->
+        <div class="page" id="ingestProcessing">
+          <div class="ingest-loading">
+            <div class="spinner" style="width:48px;height:48px;"></div>
+            <p class="ingest-loading-text">Analyzing disruption with AI...</p>
+            <p style="color:var(--text-secondary);font-size:14px;">This may take a few moments</p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
